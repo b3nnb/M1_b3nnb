@@ -1571,7 +1571,7 @@ static void infrared_decode_sys_deinit(void)
 /*============================================================================*/
 void infrared_encode_sys_init(void)
 {
-	//TIM_OC_InitTypeDef ch_config;
+	TIM_OC_InitTypeDef ch_config;
 	TIM_MasterConfigTypeDef sMasterConfig;
 	GPIO_InitTypeDef gpio_init_struct;
 	uint32_t tim_prescaler_val;
@@ -1591,7 +1591,7 @@ void infrared_encode_sys_init(void)
 	HAL_GPIO_Init(IR_GPIO_PORT, &gpio_init_struct);
 
 	irsnd_init(&Timerhdl_IrCarrier, IR_ENCODE_TIMER_TX_CHANNEL);
-/*
+
 	// HAL_TIM_PWM_DeInit(&Timerhdl_IrCarrier);
 
 	tim_prescaler_val = (uint32_t) (HAL_RCC_GetPCLK2Freq() / (IR_ENCODE_CARRIER_FREQ_36_KHZ*IR_ENCODE_CARRIER_PRESCALE_FACTOR)) - 1;
@@ -1625,7 +1625,6 @@ void infrared_encode_sys_init(void)
 	//TIM_SET_CAPTUREPOLARITY(&Timerhdl_IrCarrier, IR_ENCODE_TIMER_TX_CHANNEL, TIM_CCxN_ENABLE | TIM_CCx_ENABLE );
 
 	//HAL_TIM_PWM_Start(&Timerhdl_IrCarrier, IR_ENCODE_TIMER_TX_CHANNEL);
-*/
 
 	// DeInit TIMx
 	//HAL_TIM_Base_DeInit(&Timerhdl_IrTx);

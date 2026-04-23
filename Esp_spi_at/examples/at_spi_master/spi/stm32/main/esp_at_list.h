@@ -31,6 +31,12 @@
 #define ESP32C6_AT_REQ_LIST_AP			"AT+CWLAP"
 #define ESP32C6_AT_RES_LIST_AP_KEY		"+CWLAP:"
 
+// WiFi Connect/Disconnect Commands
+#define ESP32C6_AT_REQ_JOIN_AP			"AT+CWJAP="
+#define ESP32C6_AT_REQ_QUIT_AP			"AT+CWQAP"
+#define ESP32C6_AT_REQ_WIFI_STATUS		"AT+CWJAP?"
+#define ESP32C6_AT_RES_WIFI_STATUS_KEY	"+CWJAP:"
+
 #define ESP32C6_AT_REQ_CRLF				"\r\n"
 
 #define ESP32C6_AT_RES_OK				"OK"
