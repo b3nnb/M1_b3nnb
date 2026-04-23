@@ -23,6 +23,7 @@
 #include "m1_fw_update_bl.h"
 #include "m1_lp5814.h"
 #include "battery.h"
+#include "m1_display.h"
 
 /*************************** D E F I N E S ************************************/
 
@@ -799,30 +800,58 @@ static void startup_bu_registers_init(void)
 void startup_info_screen_display(const char *scr_text)
 {
 	char fw_ver[20];
+	char battery_str[20];
+	char wifi_str[20];
 	uint8_t len, x0;
+	S_M1_Power_Status_t power_status;
 
 	u8g2_SetPowerSave(&m1_u8g2, false);
 
 	/* Graphic work starts here */
 	u8g2_FirstPage(&m1_u8g2);
 	u8g2_SetDrawColor(&m1_u8g2, M1_DISP_DRAW_COLOR_TXT);
-	u8g2_DrawXBMP(&m1_u8g2, M1_POWERUP_LOGO_LEFT_POS_X, M1_POWERUP_LOGO_TOP_POS_Y, M1_POWERUP_LOGO_WIDTH, M1_POWERUP_LOGO_HEIGHT, m1_logo_40x32);
 
-	sprintf(fw_ver, "v%d.%d.%d.%d", m1_device_stat.config.fw_version_major, m1_device_stat.config.fw_version_minor, m1_device_stat.config.fw_version_build, m1_device_stat.config.fw_version_rc);
-	len = strlen(fw_ver);
-	u8g2_SetFont(&m1_u8g2, M1_POWERUP_LOGO_FONT);
-	u8g2_DrawStr(&m1_u8g2, M1_POWERUP_LOGO_LEFT_POS_X + M1_POWERUP_LOGO_WIDTH + 3, M1_POWERUP_LOGO_TOP_POS_Y + 15, "MONSTATEK M1");
+	// Draw status icons in top area
+	m1_gui_draw_status_icons();
+
+	// Show device name and version more compactly
+	sprintf(fw_ver, "M1 SiN360 v%d.%d.%d.%d", m1_device_stat.config.fw_version_major, m1_device_stat.config.fw_version_minor, m1_device_stat.config.fw_version_build, m1_device_stat.config.fw_version_rc);
 	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
-	u8g2_DrawStr(&m1_u8g2, M1_POWERUP_LOGO_LEFT_POS_X + M1_POWERUP_LOGO_WIDTH + 3, M1_POWERUP_LOGO_TOP_POS_Y + 25, fw_ver);
-	u8g2_DrawStr(&m1_u8g2, M1_POWERUP_LOGO_LEFT_POS_X + M1_POWERUP_LOGO_WIDTH + 3, M1_POWERUP_LOGO_TOP_POS_Y + 35, "SiN360");
+	u8g2_DrawStr(&m1_u8g2, 2, 20, fw_ver);
 
-	len = strlen(scr_text);
-	x0 = (M1_LCD_DISPLAY_WIDTH - len*M1_GUI_FONT_WIDTH)/2;
-	if ( x0 >= M1_GUI_FONT_WIDTH )
-		x0 -= M1_GUI_FONT_WIDTH;
+	// Show battery information
+	if (battery_power_status_get(&power_status) == 0) {
+		if (power_status.stat != 0) {
+			sprintf(battery_str, "Battery: %d%% (Charging)", power_status.battery_level);
+		} else {
+			sprintf(battery_str, "Battery: %d%% (%.1fV)", power_status.battery_level, power_status.battery_voltage);
+		}
+	} else {
+		strcpy(battery_str, "Battery: Status Unknown");
+	}
+	u8g2_DrawStr(&m1_u8g2, 2, 30, battery_str);
 
-	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_B);
-	u8g2_DrawStr(&m1_u8g2, x0, 62, scr_text);
+	// Show WiFi status  
+	if (m1_esp32_get_init_status() && get_esp32_main_init_status()) {
+		strcpy(wifi_str, "WiFi: Ready");
+	} else {
+		strcpy(wifi_str, "WiFi: Not Initialized");
+	}
+	u8g2_DrawStr(&m1_u8g2, 2, 40, wifi_str);
+
+	// Show available protocols/features
+	u8g2_DrawStr(&m1_u8g2, 2, 50, "protocols: NFC, RFID, Sub-GHz, IR");
+
+	// Show custom message at bottom if provided
+	if (strlen(scr_text) > 0) {
+		len = strlen(scr_text);
+		x0 = (M1_LCD_DISPLAY_WIDTH - len*M1_GUI_FONT_WIDTH)/2;
+		if ( x0 >= M1_GUI_FONT_WIDTH )
+			x0 -= M1_GUI_FONT_WIDTH;
+
+		u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_B);
+		u8g2_DrawStr(&m1_u8g2, x0, 60, scr_text);
+	}
 
 	m1_u8g2_nextpage(); // Update display RAM
 

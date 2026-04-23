@@ -19,6 +19,9 @@
 #include "m1_io_defs.h"
 #include "m1_compile_cfg.h"
 #include "m1_display.h"
+#include "../Battery/battery.h"
+#include "m1_esp32_hal.h"
+#include "../Esp_spi_at/examples/at_spi_master/spi/stm32/main/esp_app_main.h"
 
 /*************************** D E F I N E S ************************************/
 
@@ -166,6 +169,77 @@ void m1_gui_welcome_scr(void)
 {
 	startup_info_screen_display("");
 } // void m1_gui_welcome_scr(void)
+
+
+
+/*============================================================================*/
+/**
+  * @brief Get battery icon based on charge level and charging status
+  * @param None  
+  * @retval Pointer to battery icon bitmap
+  */
+/*============================================================================*/
+const uint8_t* m1_gui_get_battery_icon(void)
+{
+	S_M1_Power_Status_t power_status;
+	
+	// Get battery status
+	if (battery_power_status_get(&power_status) != 0) {
+		return battery_empty_12x8; // Default to empty if can't read status
+	}
+	
+	// Check if charging
+	if (power_status.stat != 0) { // 0 = not charging, non-zero = charging
+		return battery_charging_12x8;
+	}
+	
+	// Select icon based on battery level
+	if (power_status.battery_level >= 76) {
+		return battery_full_12x8;
+	} else if (power_status.battery_level >= 51) {
+		return battery_medium_12x8;
+	} else if (power_status.battery_level >= 26) {
+		return battery_low_12x8;
+	} else {
+		return battery_empty_12x8;
+	}
+} // const uint8_t* m1_gui_get_battery_icon(void)
+
+/*============================================================================*/
+/**
+  * @brief Get WiFi icon based on connection status
+  * @param None
+  * @retval Pointer to WiFi icon bitmap 
+  */
+/*============================================================================*/
+const uint8_t* m1_gui_get_wifi_icon(void)
+{
+	// Check ESP32 initialization status as proxy for WiFi connection
+	if (m1_esp32_get_init_status() && get_esp32_main_init_status()) {
+		return menu_m1_icon_wifi; // Connected - black icon
+	} else {
+		return menu_m1_icon_wifi_disabled; // Not connected - grey icon  
+	}
+} // const uint8_t* m1_gui_get_wifi_icon(void)
+
+/*============================================================================*/
+/**
+  * @brief Draw status icons (battery and WiFi) in top-left area
+  * @param None
+  * @retval None
+  */
+/*============================================================================*/
+void m1_gui_draw_status_icons(void)
+{
+	const uint8_t* battery_icon = m1_gui_get_battery_icon();
+	const uint8_t* wifi_icon = m1_gui_get_wifi_icon();
+	
+	// Draw battery icon in top-left
+	u8g2_DrawXBMP(&m1_u8g2, 2, 2, 12, 8, battery_icon);
+	
+	// Draw WiFi icon next to battery
+	u8g2_DrawXBMP(&m1_u8g2, 16, 1, 14, 14, wifi_icon);
+} // void m1_gui_draw_status_icons(void)
 
 
 
@@ -447,10 +521,8 @@ uint8_t m1_gui_submenu_update(const char *phmenu[], uint8_t num_items, uint8_t s
 
 	if ( menu_level_id==0 )
 	{
-		// Draw logo for main menu
-		u8g2_DrawXBMP(&m1_u8g2, MAIN_MENU_LOGO_LEFT_POS_X, MAIN_MENU_LOGO_TOP_POS_Y, MAIN_MENU_LOGO_WIDTH, MAIN_MENU_LOGO_HEIGHT, m1_logo_26x14);
-		u8g2_SetFont(&m1_u8g2, MAIN_MENU_LOGO_FONT);
-		u8g2_DrawStr(&m1_u8g2, MAIN_MENU_LOGO_LEFT_POS_X + MAIN_MENU_LOGO_WIDTH + 1, MAIN_MENU_LOGO_TOP_POS_Y + MAIN_MENU_LOGO_HEIGHT, "M1");
+		// Draw status icons instead of logo for main menu
+		m1_gui_draw_status_icons();
 	} // if ( menu_level_id==0 )
 
 	// Draw the scroll bar
