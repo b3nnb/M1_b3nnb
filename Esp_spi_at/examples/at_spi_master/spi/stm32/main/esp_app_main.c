@@ -662,6 +662,226 @@ uint8_t wifi_ap_scan_list(ctrl_cmd_t *app_req)
 
 
 
+/*============================================================================*/
+/**
+  * @brief Connect to WiFi Access Point
+  * @param app_req Control request with WiFi AP config (SSID, password, etc.)
+  * @retval SUCCESS or ERROR
+  */
+/*============================================================================*/
+uint8_t wifi_connect_ap(ctrl_cmd_t *app_req)
+{
+	char *rx_buf = NULL;
+	char *ok_buf = NULL;
+	char *resp_buf = NULL;
+	char at_cmd_buf[256];
+	wifi_ap_config_t *ap_config;
+	int rx_buf_len = 0;
+	uint32_t rx_uid;
+	uint8_t ret;
+	uint32_t tick_t0, tick_pass;
+
+	if (!app_req || !app_req->u.wifi_ap_config.ssid[0]) {
+		return ERROR;
+	}
+
+	ap_config = &app_req->u.wifi_ap_config;
+	
+	tick_t0 = HAL_GetTick();
+	esp_queue_reset(ctrl_msg_Q);
+
+	// Format: AT+CWJAP="SSID","password"[,bssid][,pci_en]
+	if (ap_config->pwd[0] != '\0') {
+		// WPA/WPA2 network with password
+		snprintf(at_cmd_buf, sizeof(at_cmd_buf), "%s\"%s\",\"%s\"%s", 
+			ESP32C6_AT_REQ_JOIN_AP, ap_config->ssid, ap_config->pwd, ESP32C6_AT_REQ_CRLF);
+	} else {
+		// Open network (no password)
+		snprintf(at_cmd_buf, sizeof(at_cmd_buf), "%s\"%s\"%s", 
+			ESP32C6_AT_REQ_JOIN_AP, ap_config->ssid, ESP32C6_AT_REQ_CRLF);
+	}
+
+	app_req->at_cmd = strdup(at_cmd_buf);
+	app_req->cmd_resp = strdup(ESP32C6_AT_RES_OK);
+	app_req->cmd_len = strlen(app_req->at_cmd);
+	app_req->cmd_timeout_sec = DEFAULT_CTRL_RESP_CONNECT_AP_TIMEOUT;
+	
+	ret = spi_AT_app_send_command(app_req);
+	if (ret == SUCCESS) {
+		ret = ERROR;
+		while (true) {
+			tick_pass = HAL_GetTick() - tick_t0;
+			tick_pass /= MILLISEC_TO_SEC;
+			if (tick_pass) {
+				tick_t0 += MILLISEC_TO_SEC;
+				if (app_req->cmd_timeout_sec > tick_pass) {
+					app_req->cmd_timeout_sec -= tick_pass;
+				} else {
+					break; // Timeout
+				}
+			}
+			
+			esp_free_mem(&resp_buf);
+			rx_buf = spi_AT_app_get_response(&rx_buf_len, &rx_uid, app_req->cmd_timeout_sec);
+			resp_buf = rx_buf;
+			rx_buf = m1_resp_string_strip(rx_buf, CR_LF);
+			if (!rx_buf) continue;
+
+			M1_LOG_D(TAG, "Connect AP response: %s", rx_buf);
+			
+			if (strstr(rx_buf, ESP32C6_AT_RES_OK)) {
+				strcpy(ap_config->status, "Connected");
+				ret = SUCCESS;
+				break;
+			} else if (strstr(rx_buf, "ERROR") || strstr(rx_buf, "FAIL")) {
+				strcpy(ap_config->status, "Failed");
+				ret = ERROR;
+				break;
+			}
+		}
+	}
+
+	esp_free_mem(&resp_buf);
+	free(app_req->at_cmd);
+	free(app_req->cmd_resp);
+	
+	return ret;
+} // uint8_t wifi_connect_ap(ctrl_cmd_t *app_req)
+
+
+
+/*============================================================================*/
+/**
+  * @brief Disconnect from WiFi Access Point
+  * @param app_req Control request 
+  * @retval SUCCESS or ERROR
+  */
+/*============================================================================*/
+uint8_t wifi_disconnect_ap(ctrl_cmd_t *app_req)
+{
+	char *rx_buf = NULL;
+	char *resp_buf = NULL;
+	int rx_buf_len = 0;
+	uint32_t rx_uid;
+	uint8_t ret;
+	uint32_t tick_t0, tick_pass;
+
+	tick_t0 = HAL_GetTick();
+	esp_queue_reset(ctrl_msg_Q);
+	
+	app_req->at_cmd = strdup(ESP32C6_AT_REQ_QUIT_AP ESP32C6_AT_REQ_CRLF);
+	app_req->cmd_resp = strdup(ESP32C6_AT_RES_OK);
+	app_req->cmd_len = strlen(app_req->at_cmd);
+	
+	ret = spi_AT_app_send_command(app_req);
+	if (ret == SUCCESS) {
+		ret = ERROR;
+		while (true) {
+			tick_pass = HAL_GetTick() - tick_t0;
+			tick_pass /= MILLISEC_TO_SEC;
+			if (tick_pass) {
+				tick_t0 += MILLISEC_TO_SEC;
+				if (app_req->cmd_timeout_sec > tick_pass) {
+					app_req->cmd_timeout_sec -= tick_pass;
+				} else {
+					break; // Timeout
+				}
+			}
+			
+			esp_free_mem(&resp_buf);
+			rx_buf = spi_AT_app_get_response(&rx_buf_len, &rx_uid, app_req->cmd_timeout_sec);
+			resp_buf = rx_buf;
+			rx_buf = m1_resp_string_strip(rx_buf, CR_LF);
+			if (!rx_buf) continue;
+
+			if (strstr(rx_buf, ESP32C6_AT_RES_OK)) {
+				ret = SUCCESS;
+				break;
+			}
+		}
+	}
+
+	esp_free_mem(&resp_buf);
+	free(app_req->at_cmd);
+	free(app_req->cmd_resp);
+	
+	return ret;
+} // uint8_t wifi_disconnect_ap(ctrl_cmd_t *app_req)
+
+
+
+/*============================================================================*/
+/**
+  * @brief Get WiFi connection status
+  * @param app_req Control request
+  * @retval SUCCESS or ERROR 
+  */
+/*============================================================================*/
+uint8_t wifi_get_status(ctrl_cmd_t *app_req)
+{
+	char *rx_buf = NULL;
+	char *resp_buf = NULL;
+	wifi_ap_config_t *ap_config;
+	int rx_buf_len = 0;
+	uint32_t rx_uid;
+	uint8_t ret;
+	uint32_t tick_t0, tick_pass;
+
+	if (!app_req) return ERROR;
+	
+	ap_config = &app_req->u.wifi_ap_config;
+	
+	tick_t0 = HAL_GetTick();
+	esp_queue_reset(ctrl_msg_Q);
+	
+	app_req->at_cmd = strdup(ESP32C6_AT_REQ_WIFI_STATUS ESP32C6_AT_REQ_CRLF);
+	app_req->cmd_resp = strdup(ESP32C6_AT_RES_OK);
+	app_req->cmd_len = strlen(app_req->at_cmd);
+	
+	ret = spi_AT_app_send_command(app_req);
+	if (ret == SUCCESS) {
+		ret = ERROR;
+		while (true) {
+			tick_pass = HAL_GetTick() - tick_t0;
+			tick_pass /= MILLISEC_TO_SEC;
+			if (tick_pass) {
+				tick_t0 += MILLISEC_TO_SEC;
+				if (app_req->cmd_timeout_sec > tick_pass) {
+					app_req->cmd_timeout_sec -= tick_pass;
+				} else {
+					break; // Timeout
+				}
+			}
+			
+			esp_free_mem(&resp_buf);
+			rx_buf = spi_AT_app_get_response(&rx_buf_len, &rx_uid, app_req->cmd_timeout_sec);
+			resp_buf = rx_buf;
+			rx_buf = m1_resp_string_strip(rx_buf, CR_LF);
+			if (!rx_buf) continue;
+
+			if (strstr(rx_buf, ESP32C6_AT_RES_WIFI_STATUS_KEY)) {
+				// Parse response: +CWJAP:"SSID","bssid",channel,rssi
+				// For now just mark as connected
+				strcpy(ap_config->status, "Connected");
+				ret = SUCCESS;
+				break;
+			} else if (strstr(rx_buf, "No AP")) {
+				strcpy(ap_config->status, "Disconnected");
+				ret = SUCCESS;
+				break;
+			}
+		}
+	}
+
+	esp_free_mem(&resp_buf);
+	free(app_req->at_cmd);
+	free(app_req->cmd_resp);
+	
+	return ret;
+} // uint8_t wifi_get_status(ctrl_cmd_t *app_req)
+
+
+
 uint8_t ble_scan_list(ctrl_cmd_t *app_req)
 {
 	char *rx_buf = NULL;

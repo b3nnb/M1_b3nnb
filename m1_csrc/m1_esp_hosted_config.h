@@ -12,7 +12,7 @@
 #define M1_ESP_HOSTED_CONFIG_H_
 
 #include "m1_io_defs.h"
-#include "sdkconfig.h"
+// #include "sdkconfig.h"  // ESP-IDF specific, not needed on STM32 side
 
 #define CONFIG_ESP_HOSTED_SPI_HOST_INTERFACE
 
