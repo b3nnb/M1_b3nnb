@@ -313,9 +313,32 @@ S_M1_Menu_t menu_Settings =
 
 /*--------------------------------- > Wifi -----------------------------------*/
 
+// WiFi Config sub-menu items
+S_M1_Menu_t menu_Wifi_Saved_Networks =
+{
+    "Saved Networks", wifi_saved_networks, NULL, NULL, 0, 0, NULL, NULL, NULL
+};
+
+S_M1_Menu_t menu_Wifi_Connect_Network = 
+{
+    "Connect Network", wifi_connect_network, NULL, NULL, 0, 0, NULL, NULL, NULL
+};
+
+S_M1_Menu_t menu_Wifi_Scan_SSID =
+{
+    "Scan by SSID", wifi_scan_by_ssid, NULL, NULL, 0, 0, NULL, NULL, NULL
+};
+
+S_M1_Menu_t menu_Wifi_File_Server =
+{
+    "File Server", wifi_file_server_config, NULL, NULL, 0, 0, NULL, NULL, NULL
+};
+
+// Main WiFi Config menu (with sub-items)
 S_M1_Menu_t menu_Wifi_Config =
 {
-    "Config", wifi_config, NULL, NULL, 0, 0, NULL, NULL, NULL
+    "Config AP", wifi_config_init, NULL, NULL, 4, 0, NULL, NULL,
+    {&menu_Wifi_Saved_Networks, &menu_Wifi_Connect_Network, &menu_Wifi_Scan_SSID, &menu_Wifi_File_Server}
 };
 
 S_M1_Menu_t menu_Wifi_Scan_AP =

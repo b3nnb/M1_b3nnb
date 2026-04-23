@@ -50,6 +50,14 @@ void wifi_config(void);
 void wifi_connect_to_selected_ap(ctrl_cmd_t *app_req);
 uint8_t wifi_input_password(char *password, uint8_t max_len);
 void wifi_start_file_server(void);
+void wifi_show_ap_details(ctrl_cmd_t *app_req, uint16_t selection);
+
+// WiFi Configuration sub-menu functions
+void wifi_config_init(void);
+void wifi_saved_networks(void);
+void wifi_connect_network(void);
+void wifi_scan_by_ssid(void);
+void wifi_file_server_config(void);
 
 static uint16_t wifi_ap_list_print(ctrl_cmd_t *app_resp, bool up_dir, uint16_t *current_selection);
 static uint8_t wifi_ap_list_validation(ctrl_cmd_t *app_resp);
@@ -187,12 +195,13 @@ void wifi_scan_ap(void)
 					if ( list_count )
 					wifi_ap_list_print(&app_req, false, &current_ap_selection);
 				}
-				else if ( this_button_status.event[BUTTON_OK_KP_ID]==BUTTON_EVENT_CLICK ) // Select?
+				else if ( this_button_status.event[BUTTON_OK_KP_ID]==BUTTON_EVENT_CLICK ) // Show details?
 				{
 					if ( list_count )
 					{
-						wifi_connect_to_selected_ap(&app_req);
-						// Connection handled, display will be redrawn when user returns
+						wifi_show_ap_details(&app_req, current_ap_selection);
+						// Details shown, redraw list when user returns  
+						list_count = wifi_ap_list_print(&app_req, true, &current_ap_selection);
 					}
 				}
 			} // if ( q_item.q_evt_type==Q_EVENT_KEYPAD )
@@ -354,12 +363,27 @@ static uint8_t wifi_ap_list_validation(ctrl_cmd_t *app_resp)
 
 /*============================================================================*/
 /**
-  * @brief
-  * @param
-  * @retval
+  * @brief WiFi configuration menu initializer
+  * @param None
+  * @retval None
   */
 /*============================================================================*/
-void wifi_config(void)
+void wifi_config_init(void)
+{
+	// This function is called when entering the WiFi Config menu
+	// The actual menu navigation is handled by the menu system
+	// Individual functions are called when menu items are selected
+	m1_gui_let_update_fw();
+}
+
+/*============================================================================*/
+/**
+  * @brief Manage saved WiFi networks
+  * @param None
+  * @retval None
+  */
+/*============================================================================*/
+void wifi_saved_networks(void)
 {
 	S_M1_Buttons_Status this_button_status;
 	S_M1_Main_Q_t q_item;
@@ -367,44 +391,185 @@ void wifi_config(void)
 
 	m1_gui_let_update_fw();
 
-	while (1 ) // Main loop of this task
-	{
-		;
-		; // Do other parts of this task here
-		;
+	// Show saved networks (placeholder - would load from storage)
+	m1_u8g2_firstpage();
+	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
+	u8g2_DrawStr(&m1_u8g2, 6, 15, "Saved Networks");
+	u8g2_DrawStr(&m1_u8g2, 6, 30, "Feature coming soon...");
+	u8g2_DrawStr(&m1_u8g2, 6, 45, "Will store WiFi");
+	u8g2_DrawStr(&m1_u8g2, 6, 58, "credentials for reuse");
+	u8g2_DrawStr(&m1_u8g2, 6, 64, "Press BACK to return");
+	m1_u8g2_nextpage();
 
-		// Wait for the notification from button_event_handler_task to subfunc_handler_task.
-		// This task is the sub-task of subfunc_handler_task.
-		// The notification is given in the form of an item in the main queue.
-		// So let read the main queue.
+	while (1) {
 		ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
-		if (ret==pdTRUE)
-		{
-			if ( q_item.q_evt_type==Q_EVENT_KEYPAD )
-			{
-				// Notification is only sent to this task when there's any button activity,
-				// so it doesn't need to wait when reading the event from the queue
-				ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
-				if ( this_button_status.event[BUTTON_BACK_KP_ID]==BUTTON_EVENT_CLICK ) // user wants to exit?
-				{
-					; // Do extra tasks here if needed
-
-					xQueueReset(main_q_hdl); // Reset main q before return
-					break; // Exit and return to the calling task (subfunc_handler_task)
-				} // if ( m1_buttons_status[BUTTON_BACK_KP_ID]==BUTTON_EVENT_CLICK )
-				else
-				{
-					; // Do other things for this task, if needed
-				}
-			} // if ( q_item.q_evt_type==Q_EVENT_KEYPAD )
-			else
-			{
-				; // Do other things for this task
+		if (ret == pdTRUE && q_item.q_evt_type == Q_EVENT_KEYPAD) {
+			ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+			if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+				xQueueReset(main_q_hdl);
+				break;
 			}
-		} // if (ret==pdTRUE)
-	} // while (1 ) // Main loop of this task
+		}
+	}
+}
 
-} // void wifi_config(void)
+/*============================================================================*/
+/**
+  * @brief Connect to WiFi network - scan and connect interface  
+  * @param None
+  * @retval None
+  */
+/*============================================================================*/
+void wifi_connect_network(void)
+{
+	S_M1_Buttons_Status this_button_status;
+	S_M1_Main_Q_t q_item;
+	BaseType_t ret;
+	ctrl_cmd_t app_req = CTRL_CMD_DEFAULT_REQ();
+	uint16_t current_ap_selection = 0;
+	uint16_t list_count = 0;
+
+	m1_gui_let_update_fw();
+
+	// Show scanning message
+	m1_u8g2_firstpage();
+	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
+	u8g2_DrawStr(&m1_u8g2, 6, 15, "Connect to Network");
+	u8g2_DrawStr(&m1_u8g2, 6, 30, "Scanning networks...");
+	u8g2_DrawXBMP(&m1_u8g2, M1_LCD_DISPLAY_WIDTH/2 - 18/2, M1_LCD_DISPLAY_HEIGHT/2 - 2, 18, 32, hourglass_18x32);
+	m1_u8g2_nextpage();
+
+	// Perform WiFi scan
+	app_req.cmd = CTRL_CMD_GET_WIFI_SCAN_LIST;
+	ret = wlan_ctrl_request(&app_req, &app_req);
+	if (ret != SUCCESS) {
+		// Show error message
+		m1_u8g2_firstpage();
+		u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
+		u8g2_DrawStr(&m1_u8g2, 6, 15, "WiFi Scan Failed");
+		u8g2_DrawStr(&m1_u8g2, 6, 30, "Check ESP32 module");
+		u8g2_DrawStr(&m1_u8g2, 6, 60, "Press BACK to exit");
+		m1_u8g2_nextpage();
+		
+		while (1) {
+			ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
+			if (ret == pdTRUE && q_item.q_evt_type == Q_EVENT_KEYPAD) {
+				ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+				if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+					xQueueReset(main_q_hdl);
+					return;
+				}
+			}
+		}
+	}
+
+	list_count = wifi_ap_list_print(&app_req, true, &current_ap_selection);
+
+	while (1) {
+		ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
+		if (ret == pdTRUE) {
+			if (q_item.q_evt_type == Q_EVENT_KEYPAD) {
+				ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+				if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+					// Free allocated memory before exit
+					if (app_req.u.wifi_ap_scan.out_list != NULL) {
+						free(app_req.u.wifi_ap_scan.out_list);
+					}
+					xQueueReset(main_q_hdl);
+					break;
+				}
+				else if (this_button_status.event[BUTTON_UP_KP_ID] == BUTTON_EVENT_CLICK) {
+					if (list_count)
+						wifi_ap_list_print(&app_req, true, &current_ap_selection);
+				}
+				else if (this_button_status.event[BUTTON_DOWN_KP_ID] == BUTTON_EVENT_CLICK) {
+					if (list_count)
+						wifi_ap_list_print(&app_req, false, &current_ap_selection);
+				}
+				else if (this_button_status.event[BUTTON_OK_KP_ID] == BUTTON_EVENT_CLICK) {
+					if (list_count) {
+						wifi_connect_to_selected_ap(&app_req);
+						// Connection handled, display will be redrawn when user returns
+					}
+				}
+			}
+		}
+	}
+}
+
+/*============================================================================*/
+/**
+  * @brief Search for WiFi networks by SSID name
+  * @param None  
+  * @retval None
+  */
+/*============================================================================*/
+void wifi_scan_by_ssid(void)
+{
+	S_M1_Buttons_Status this_button_status;
+	S_M1_Main_Q_t q_item;
+	BaseType_t ret;
+
+	m1_gui_let_update_fw();
+
+	// Show SSID search interface (placeholder)
+	m1_u8g2_firstpage();
+	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
+	u8g2_DrawStr(&m1_u8g2, 6, 15, "Scan by SSID");
+	u8g2_DrawStr(&m1_u8g2, 6, 30, "Feature coming soon...");
+	u8g2_DrawStr(&m1_u8g2, 6, 45, "Will allow searching");
+	u8g2_DrawStr(&m1_u8g2, 6, 58, "for specific networks");
+	u8g2_DrawStr(&m1_u8g2, 6, 64, "Press BACK to return");
+	m1_u8g2_nextpage();
+
+	while (1) {
+		ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
+		if (ret == pdTRUE && q_item.q_evt_type == Q_EVENT_KEYPAD) {
+			ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+			if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+				xQueueReset(main_q_hdl);
+				break;
+			}
+		}
+	}
+}
+
+/*============================================================================*/
+/**
+  * @brief Configure and manage WiFi file server
+  * @param None
+  * @retval None  
+  */
+/*============================================================================*/
+void wifi_file_server_config(void)
+{
+	S_M1_Buttons_Status this_button_status;
+	S_M1_Main_Q_t q_item;
+	BaseType_t ret;
+
+	m1_gui_let_update_fw();
+
+	// Show file server config (placeholder)
+	m1_u8g2_firstpage();
+	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_N);
+	u8g2_DrawStr(&m1_u8g2, 6, 15, "WiFi File Server");
+	u8g2_DrawStr(&m1_u8g2, 6, 30, "Feature coming soon...");
+	u8g2_DrawStr(&m1_u8g2, 6, 45, "Will enable wireless");
+	u8g2_DrawStr(&m1_u8g2, 6, 58, "file transfers");
+	u8g2_DrawStr(&m1_u8g2, 6, 64, "Press BACK to return");
+	m1_u8g2_nextpage();
+
+	while (1) {
+		ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
+		if (ret == pdTRUE && q_item.q_evt_type == Q_EVENT_KEYPAD) {
+			ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+			if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+				xQueueReset(main_q_hdl);
+				break;
+			}
+		}
+	}
+}
 
 
 
@@ -590,6 +755,97 @@ uint8_t wifi_input_password(char *password, uint8_t max_len)
 		}
 	}
 } // uint8_t wifi_input_password(char *password, uint8_t max_len)
+
+
+/*============================================================================*/
+/**
+  * @brief Show detailed information about selected Access Point  
+  * @param app_req WiFi scan request with AP list
+  * @param selection Index of selected AP
+  * @retval None
+  */
+/*============================================================================*/
+void wifi_show_ap_details(ctrl_cmd_t *app_req, uint16_t selection)
+{
+	S_M1_Buttons_Status this_button_status;
+	S_M1_Main_Q_t q_item;
+	BaseType_t ret;
+	wifi_ap_scan_list_t *w_scan_p;
+	wifi_scanlist_t *selected_ap;
+	char security_str[16];
+	char signal_str[16];
+
+	if (!app_req || !app_req->u.wifi_ap_scan.out_list) {
+		return;
+	}
+
+	w_scan_p = &app_req->u.wifi_ap_scan;
+	selected_ap = &w_scan_p->out_list[selection];
+
+	// Convert encryption mode to string
+	switch (selected_ap->encryption_mode) {
+		case WIFI_AUTH_OPEN: strcpy(security_str, "Open"); break;
+		case WIFI_AUTH_WEP: strcpy(security_str, "WEP"); break;
+		case WIFI_AUTH_WPA_PSK: strcpy(security_str, "WPA"); break;
+		case WIFI_AUTH_WPA2_PSK: strcpy(security_str, "WPA2"); break;
+		case WIFI_AUTH_WPA_WPA2_PSK: strcpy(security_str, "WPA/WPA2"); break;
+		case WIFI_AUTH_WPA2_ENTERPRISE: strcpy(security_str, "Enterprise"); break;
+		default: strcpy(security_str, "Unknown"); break;
+	}
+
+	// Convert signal strength to string
+	snprintf(signal_str, sizeof(signal_str), "%d dBm", selected_ap->rssi);
+
+	// Display AP details
+	m1_u8g2_firstpage();
+	u8g2_SetFont(&m1_u8g2, M1_DISP_MAIN_MENU_FONT_S);
+	
+	// SSID (truncated if too long)
+	char ssid_display[17];
+	strncpy(ssid_display, (char*)selected_ap->ssid, 16);
+	ssid_display[16] = '\0';
+	u8g2_DrawStr(&m1_u8g2, 2, 10, "SSID:");
+	u8g2_DrawStr(&m1_u8g2, 30, 10, ssid_display);
+	
+	// Channel
+	char ch_str[8];
+	snprintf(ch_str, sizeof(ch_str), "Ch %d", selected_ap->channel);
+	u8g2_DrawStr(&m1_u8g2, 2, 20, "Channel:");
+	u8g2_DrawStr(&m1_u8g2, 50, 20, ch_str);
+	
+	// Security
+	u8g2_DrawStr(&m1_u8g2, 2, 30, "Security:");
+	u8g2_DrawStr(&m1_u8g2, 50, 30, security_str);
+	
+	// Signal strength  
+	u8g2_DrawStr(&m1_u8g2, 2, 40, "Signal:");
+	u8g2_DrawStr(&m1_u8g2, 40, 40, signal_str);
+	
+	// BSSID (MAC address) - first line
+	char bssid_str1[13], bssid_str2[13];
+	snprintf(bssid_str1, sizeof(bssid_str1), "%.2X:%.2X:%.2X:%.2X", 
+		selected_ap->bssid[0], selected_ap->bssid[1],
+		selected_ap->bssid[2], selected_ap->bssid[3]);
+	snprintf(bssid_str2, sizeof(bssid_str2), "%.2X:%.2X", 
+		selected_ap->bssid[4], selected_ap->bssid[5]);
+	u8g2_DrawStr(&m1_u8g2, 2, 50, "MAC:");
+	u8g2_DrawStr(&m1_u8g2, 25, 50, bssid_str1);
+	u8g2_DrawStr(&m1_u8g2, 25, 60, bssid_str2);
+	
+	u8g2_DrawStr(&m1_u8g2, 2, 64, "Press BACK to return");
+	m1_u8g2_nextpage();
+
+	// Wait for user input
+	while (1) {
+		ret = xQueueReceive(main_q_hdl, &q_item, portMAX_DELAY);
+		if (ret == pdTRUE && q_item.q_evt_type == Q_EVENT_KEYPAD) {
+			ret = xQueueReceive(button_events_q_hdl, &this_button_status, 0);
+			if (this_button_status.event[BUTTON_BACK_KP_ID] == BUTTON_EVENT_CLICK) {
+				break;
+			}
+		}
+	}
+} // void wifi_show_ap_details(ctrl_cmd_t *app_req, uint16_t selection)
 
 
 
