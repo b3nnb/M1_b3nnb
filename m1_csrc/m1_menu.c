@@ -28,6 +28,7 @@
 #include "m1_fw_update.h"
 #include "m1_esp32_fw_update.h"
 #include "m1_storage.h"
+#include "../NFC/NFC_drv/mifare_classic/m1_hotel_card_menu.h"
 #include "m1_wifi.h"
 #include "m1_bt.h"
 
@@ -116,10 +117,15 @@ S_M1_Menu_t menu_NFC_Tools =
     "Tools", nfc_tools, NULL, NULL, 0, 0, NULL, NULL, NULL
 };
 
+S_M1_Menu_t menu_NFC_Hotel_Card_Cloner =
+{
+    "Hotel Card Cloner", hotel_card_menu_create, hotel_card_menu_destroy, hotel_card_menu_update, 0, 0, NULL, hotel_card_menu_message, NULL
+};
+
 S_M1_Menu_t menu_NFC =
 {
-    "NFC", &menu_nfc_init, menu_nfc_deinit, NULL, 3, 0, menu_m1_icon_nfc, NULL,
-    {&menu_NFC_Read, &menu_NFC_Saved, &menu_NFC_Tools }
+    "NFC", &menu_nfc_init, menu_nfc_deinit, NULL, 4, 0, menu_m1_icon_nfc, NULL,
+    {&menu_NFC_Read, &menu_NFC_Saved, &menu_NFC_Tools, &menu_NFC_Hotel_Card_Cloner }
 };
 
 /*----------------------------- > Infrared -----------------------------------*/

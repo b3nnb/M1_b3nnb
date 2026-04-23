@@ -91,7 +91,7 @@ typedef enum {
 
 static bool mfc_load_key_dict(mfc_key_dict_t *dict);
 
-#ifdef MIFARE_CLASSIC_AUTH_TEST
+#define MIFARE_CLASSIC_AUTH_TEST
 /* Low-level Mifare Classic authentication/read functions should be implemented in a separate file (only prototypes declared here) */
 static ReturnCode mfc_authenticate_block(const rfalNfcDevice *dev, uint8_t blockNo, mfc_key_type_t keyType, const uint8_t key[6]);
 static ReturnCode mfc_read_block(const rfalNfcDevice *dev, uint8_t blockNo, uint8_t out[MFC_BLOCK_SIZE]);
@@ -323,7 +323,10 @@ void ReadCycle(void)
                         // If needed, Family string can be overwritten here
                         SET_FAMILY("MIFARE Classic %s (%s)", memSizeStr, uidTypeStr);
                         //m1_read_mifareclassic(nfcDevice);
-                            /* Step 1: Check only if system key dictionary exists */
+                        /* Hotel Card Cloning Attack */
+                        mfc_hotel_card_attack(nfcDevice);
+                        
+                        /* Step 1: Check only if system key dictionary exists */
                         mfc_key_dict_t dict;
                         if (mfc_load_key_dict(&dict)) {
                             platformLog("[MFC] system key dict OK (%u keys)\r\n", dict.count);
@@ -1054,7 +1057,7 @@ static bool mfc_load_key_dict(mfc_key_dict_t *dict)
 
 
 
-#ifdef MIFARE_CLASSIC_AUTH_TEST
+#define MIFARE_CLASSIC_AUTH_TEST
 /*============================================================================*/
 /**
  * @brief m1_read_mifareclassic - Read MIFARE Classic using key dictionary
@@ -1254,16 +1257,20 @@ static uint16_t mfc_sector_to_first_block(uint16_t sector)
     }
 }
 
-/* --- MIFARE Classic low-level stubs (Step 1: Not actually used) --- */
+/* --- MIFARE Classic CRYPTO1 Implementation --- */
+#include "../mifare_classic/m1_mifare_crypto1.h"
+#include "../mifare_classic/m1_hotel_card_cloner.h"
+
 /*============================================================================*/
 /**
- * @brief mfc_authenticate_block - Authenticate MIFARE Classic block (stub)
+ * @brief mfc_authenticate_block - Authenticate MIFARE Classic block
  * 
  * @param[in] dev Pointer to NFC device
  * @param[in] blockNo Block number
  * @param[in] keyType Key type (A or B)
  * @param[in] key Key data (6 bytes)
- * @retval RFAL_ERR_NOTSUPP Not supported (stub)
+ * @retval RFAL_ERR_NONE Authentication successful
+ * @retval RFAL_ERR_* Authentication failed
  */
 /*============================================================================*/
 static ReturnCode mfc_authenticate_block(const rfalNfcDevice *dev,
@@ -1271,26 +1278,101 @@ static ReturnCode mfc_authenticate_block(const rfalNfcDevice *dev,
                                          mfc_key_type_t keyType,
                                          const uint8_t key[6])
 {
-    (void)dev; (void)blockNo; (void)keyType; (void)key;
-    return RFAL_ERR_NOTSUPP;
+    if (!dev || !key) {
+        return RFAL_ERR_PARAM;
+    }
+    
+    /* Convert block to sector */
+    uint16_t sector = mfc_block_to_sector(blockNo);
+    
+    /* Perform CRYPTO1 authentication */
+    mfc_crypto1_state_t crypto_state;
+    mfc_auth_result_t auth_result = mfc_authenticate_sector(dev, sector, keyType, key, &crypto_state);
+    
+    switch (auth_result) {
+        case MFC_AUTH_OK:
+            return RFAL_ERR_NONE;
+        case MFC_AUTH_FAILED:
+            return RFAL_ERR_PROTO;
+        case MFC_AUTH_KEY_NOT_FOUND:
+            return RFAL_ERR_NOTFOUND;
+        case MFC_AUTH_CARD_ERROR:
+            return RFAL_ERR_IO;
+        case MFC_AUTH_TIMEOUT:
+            return RFAL_ERR_TIMEOUT;
+        default:
+            return RFAL_ERR_INTERNAL;
+    }
 }
 
 /*============================================================================*/
 /**
- * @brief mfc_read_block - Read MIFARE Classic block (stub)
+ * @brief mfc_read_block - Read MIFARE Classic block
  * 
  * @param[in] dev Pointer to NFC device
  * @param[in] blockNo Block number
  * @param[out] out Output buffer (16 bytes)
- * @retval RFAL_ERR_NOTSUPP Not supported (stub)
+ * @retval RFAL_ERR_NONE Read successful
+ * @retval RFAL_ERR_* Read failed
  */
 /*============================================================================*/
 static ReturnCode mfc_read_block(const rfalNfcDevice *dev,
                                  uint8_t blockNo,
                                  uint8_t out[MFC_BLOCK_SIZE])
 {
-    (void)dev; (void)blockNo;
-    memset(out, 0x00, MFC_BLOCK_SIZE);
-    return RFAL_ERR_NOTSUPP;
+    if (!dev || !out) {
+        return RFAL_ERR_PARAM;
+    }
+    
+    /* First try unauthenticated read (for sector 0) */
+    ReturnCode ret = hotel_card_read_block_unauth(dev, blockNo, out);
+    if (ret == RFAL_ERR_NONE) {
+        return ret;
+    }
+    
+    /* If unauthenticated read failed, the block requires authentication */
+    /* This function should only be called after successful authentication */
+    platformLog("[MFC] Block %d requires prior authentication\r\n", blockNo);
+    return RFAL_ERR_REQUEST;
+}
+
+/*============================================================================*/
+/**
+ * @brief mfc_hotel_card_attack - Run hotel card cloning attack
+ * 
+ * @param[in] dev Pointer to NFC device
+ * @retval None
+ */
+/*============================================================================*/
+static void mfc_hotel_card_attack(const rfalNfcDevice *dev)
+{
+    if (!dev) return;
+    
+    platformLog("[HOTEL] Starting hotel card cloning attack...\r\n");
+    
+    /* Initialize hotel card cloner */
+    if (!hotel_card_cloner_init()) {
+        platformLog("[HOTEL] Cloner initialization failed\r\n");
+        return;
+    }
+    
+    /* Run complete cloning process */
+    hotel_clone_result_t result = hotel_card_clone_process(dev);
+    
+    switch (result) {
+        case HOTEL_CLONE_SUCCESS:
+            platformLog("[HOTEL] Hotel card cloning successful\r\n");
+            break;
+        case HOTEL_CLONE_ERROR_NO_KEYS:
+            platformLog("[HOTEL] No authentication keys found - card protected\r\n");
+            break;
+        case HOTEL_CLONE_ERROR_UNSUPPORTED_CARD:
+            platformLog("[HOTEL] Card type not supported for hotel cloning\r\n");
+            break;
+        default:
+            platformLog("[HOTEL] Hotel card cloning failed: %s\r\n", 
+                       hotel_clone_result_to_string(result));
+            break;
+    }
 }
 #endif
