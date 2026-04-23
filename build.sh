@@ -1,6 +1,13 @@
 #!/bin/sh
 set -e
 
+# Sync version from version.h to build scripts
+if [ -f "./sync_version.sh" ]; then
+    echo "🔄 Syncing version information..."
+    ./sync_version.sh
+    echo ""
+fi
+
 BUILD_DIR="build"
 OUTPUT_DIR="artifacts"
 FW_NAME="M1_SiN360_v0.9.0.5"

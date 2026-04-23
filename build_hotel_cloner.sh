@@ -10,6 +10,13 @@ echo "    MonstaTek M1 Hotel Card Cloner Builder"
 echo "=================================================="
 echo ""
 
+# Sync version from version.h to build scripts
+if [ -f "./sync_version.sh" ]; then
+    echo "🔄 Syncing version information..."
+    ./sync_version.sh
+    echo ""
+fi
+
 # Check if we're in the right directory
 if [ ! -f "CMakeLists.txt" ] || [ ! -d "m1_csrc" ]; then
     echo "❌ Error: Must run from M1_SiN360 root directory"

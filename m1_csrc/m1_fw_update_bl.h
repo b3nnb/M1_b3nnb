@@ -15,6 +15,7 @@
 
 #include "ff.h"
 #include "ff_gen_drv.h"
+#include "../version.h"  // Centralized version definitions
 
 #define FW_CONFiG_ADDRESS				0x080FFC00 // FW config, range is 0x080FFC00-0x080FFFFF (1KB)
 #define FW_CONFiG_SIZE					1024 // bytes
@@ -34,10 +35,11 @@
 #define FW_IMAGE_CHUNK_SIZE				1024 // bytes
 #define FW_IMAGE_CRC_SIZE				4 // 4 bytes = 32 bits
 
-#define FW_VERSION_MAJOR   			0
-#define FW_VERSION_MINOR   			9
-#define FW_VERSION_BUILD   			0
-#define FW_VERSION_RC   			4
+// Use centralized version definitions - AUTO-UPDATED from version.h
+#define FW_VERSION_MAJOR   			M1_VERSION_MAJOR
+#define FW_VERSION_MINOR   			M1_VERSION_MINOR  
+#define FW_VERSION_BUILD   			M1_VERSION_BUILD
+#define FW_VERSION_RC   			M1_VERSION_RC
 
 #define FW_CONFIG_MAGIC_NUMBER_1	((uint32_t)0x4D493235)
 #define FW_CONFIG_MAGIC_NUMBER_2    ((uint32_t)0x534A1F41)
